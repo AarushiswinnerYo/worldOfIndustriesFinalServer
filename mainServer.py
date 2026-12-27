@@ -48,12 +48,12 @@ def get_login_token(token: str):
 @app.post("/buyPrices")
 def get_buy_prices():
     prices=getBuyPrices()
-    return prices["buyprices"]
+    return prices
 
 @app.post("/craftPrices")
 def get_craft_prices():
     pricesCraft=getCraftPrices()
-    return pricesCraft["craftingPrices"]["recipes"]
+    return pricesCraft
 
 @app.post("/buy")
 def buy_materials(token: str, amount: int, passwd: str, material_name:str, material_subtype=""):
@@ -70,7 +70,7 @@ def sell_recipe(token: str, amount: int, passwd: str, material_name:str, materia
 @app.post("/sellRecipePrices")
 def get_recipe_selling_prices():
     pricesSellRecipe=getRecipeSellPrices()
-    return pricesSellRecipe["sellRecipe"]["recipes"]
+    return pricesSellRecipe
 
 @app.post("/craft")
 def craft_recipes(token: str, amount: int, passwd: str, recipe_name:str, recipe_subtype=""):
@@ -79,7 +79,7 @@ def craft_recipes(token: str, amount: int, passwd: str, recipe_name:str, recipe_
 @app.post("/sellPrices")
 def get_sell_prices():
     pricesSell=getSellPrices()
-    return pricesSell["sellprices"]
+    return pricesSell
 
 @app.post('/userInfo')
 def get_User_Info(token: str):

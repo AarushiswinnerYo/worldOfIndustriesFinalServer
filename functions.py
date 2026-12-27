@@ -15,7 +15,7 @@ profs=db.names
 tl=db.loginTokens
 lists=db.listings
 rawMaterialToRecipe=db.rawMaterialsToRecipes
-price=db.prices
+price=db.Price
 resources=["wood", "steel", "plants", "metal", "plastic"]
 materials={"steel":["type1","type2","type3"], "plants":["cotton","wool","silk","bamboo","tomato","onion"],"metal":["iron", "tungsten","copper"], "wood":["wood"],"plastic":["plastic"]}
 def signUp(user, passwd):
@@ -28,6 +28,74 @@ def signUp(user, passwd):
            "metal":{"iron":0, "tungsten":0, "copper":0},
            "plastic":0,
            "money":10000,
+           "recipes": {
+    "tier 1": {
+      "Wooden Planks": 0,
+      "Wood Pulp": 0,
+      "Paper": 0,
+      "Bamboo Poles": 0,
+      "Cotton Fabric": 0,
+      "Woolen Yarn": 0,
+      "Silk Cloth": 0,
+      "Iron Nails": 0,
+      "Iron Ingot": 0,
+      "Copper Wire": 0,
+      "Copper Coil": 0,
+      "Plastic Casing": 0,
+      "Plastic Pipes": 0,
+      "Tungsten Filament": 0,
+      "Steel Beam": 0,
+      "Steel Sheet": 0,
+      "High-Grade Alloy": 0,
+      "Potato Chips": 0,
+      "Tomato Sauce": 0,
+      "Vegetable Stew": 0
+    },
+    "tier 2": {
+      "Insulated Cable": 0,
+      "Wooden Chair": 0,
+      "Bamboo Table": 0,
+      "Cotton T-Shirt": 0,
+      "Winter Sweater": 0,
+      "Luxury Dress": 0,
+      "Notebook": 0,
+      "Light Bulb": 0,
+      "Kitchen Knife": 0,
+      "Cooking Pot": 0,
+      "Power Tool": 0,
+      "Cardboard Box": 0,
+      "Silk Bedding": 0,
+      "Wool Blanket": 0,
+      "Plumbing Kit": 0,
+      "Metal Shelving": 0,
+      "Electric Fan": 0,
+      "Packaged Meal": 0,
+      "Gourmet Pasta Sauce": 0,
+      "Alloy Wrench": 0
+    },
+    "tier 3": {
+      "Electric Motor": 0,
+      "Reinforced Frame": 0,
+      "Industrial Drill": 0,
+      "Smart Appliance": 0,
+      "Heavy Machinery": 0,
+      "Dining Set": 0,
+      "Designer Wardrobe": 0,
+      "Office Desk Setup": 0,
+      "Commercial Kitchen Kit": 0,
+      "HVAC Unit": 0,
+      "Portable Generator": 0,
+      "Automated Conveyor": 0,
+      "Luxury Bedroom Suite": 0,
+      "Catering Food Pack": 0,
+      "Industrial Water Pump": 0,
+      "Workshop Toolset": 0,
+      "High-Intensity Floodlight": 0,
+      "Precision Lathe": 0,
+      "Modular Prefab Cabin": 0,
+      "Automated Factory Line": 0
+    }
+  },
            "group":"None"}
         profs.insert_one(c)
         return "Done!"
@@ -139,44 +207,45 @@ def sellRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
             return {"result":"Incorrect Password"}
 
 def getBuyPrices():
-    prices=price.find_one({"buyprices":{'$exists': True}}, {"_id":0})
+    prices=price.find_one({"_id":"buyprices"}, {"_id":0})
     return prices
 
 def getSellPrices():
-    pricesSell=price.find_one({"sellprices":{"$exists": True}}, {"_id":0})
+    pricesSell=price.find_one({"_id":"sellprices"}, {"_id":0})
     return pricesSell
 
 def getRecipeSellPrices():
-    pricesSellRecipe=price.find_one({"sellRecipe": {"$exists":True}}, {"_id":0})
+    pricesSellRecipe=price.find_one({"_id":"sellrecipe"}, {"_id":0})
     return pricesSellRecipe
 
 def getCraftPrices():
-    craftingPrices=price.find_one({"craftingPrices": {"$exists":True}},{"_id":0})
+    craftingPrices=price.find_one({"_id":"craftingprices"}, {"_id":0})
     return craftingPrices
 
 def craftRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
     userNameData=tl.find_one({"token": token})
     username=userNameData['_id']
+    material=[]
     if materialSubType=="":
-        recipe_price=price.find_one({"craftingPrices":{"$exists":True}}, {'_id':0})["craftingPrices"]["recipes"][materialName]
+        recipe_price=price.find_one({"_id":"craftingprices"}, {'_id':0})[materialName]
         rawMats=rawMaterialToRecipe.find_one({"recipes":{"$exists":True}}, {"_id":0})
         rawNeeds=rawMats["recipes"][materialName]
-        materials=rawNeeds.keys()
+        material=rawNeeds.keys()
         query={"_id":username}
         userData=profs.find_one(query)
         total=recipe_price*amount
         if userData[username]==passwd:
             if userData["money"]>=total:
-                for w in materials:
+                for w in material:
                     try:
                         j=rawNeeds[w].keys()
                         print(j)
                     except:
-                        print(w)
-                        if userData[w]>=rawNeeds[w]*amount:
-                                rawAmt=rawNeeds[w]*amount
-                                userData["recipes"][materialName]+=amount
-                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w:userData[w]-rawAmt}}
+                        print(w.lower())
+                        if userData[w.lower()]>=rawNeeds[w.lower()]*amount:
+                                rawAmt=rawNeeds[w.lower()]*amount
+                                userData["recipes"][materialName][materialSubType]+=amount
+                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w.lower():userData[w.lower()]-rawAmt}}
                                 profs.update_one(query, update_operation)
                                 if w==list(rawNeeds.keys())[-1]:
                                     return {"result":"Success"}
@@ -188,9 +257,9 @@ def craftRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
                         for t in j:
                             if userData[w][t]>=rawNeeds[w][t]*amount:
                                 rawAmt=rawNeeds[w][t]*amount
-                                userData["recipes"][materialName]+=amount
+                                userData["recipes"][materialName][materialSubType]+=amount
                                 userData[w][t]-=rawAmt
-                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w:userData[w]}}
+                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w.lower():userData[w.lower()]-rawAmt}}
                                 profs.update_one(query, update_operation)
                                 if t==list(rawNeeds[w].keys())[-1] and w==list(rawNeeds.keys())[-1]:
                                     return {"result":"Success"}
@@ -203,27 +272,29 @@ def craftRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
         else:
             return {"result":"Incorrect Password"}
     else:
-        recipe_price=price.find_one({"craftingPrices":{"$exists":True}}, {'_id':0})["craftingPrices"]["recipes"][materialName][materialSubType]
-        rawMats=rawMaterialToRecipe.find_one({"recipes":{"$exists":True}}, {"_id":0})
-        rawNeeds=rawMats["recipes"][materialName][materialSubType]
-        materials=rawNeeds.keys()
+        recipe_price=price.find_one({"_id":"craftingprices"}, {'_id':0})[materialSubType]
+        rawMats=rawMaterialToRecipe.find_one({"_id":materialSubType})
+        print(rawMats)
+        rawNeeds=rawMats["requirements"]
+        for i in rawNeeds:
+            material.append(i["item"])
         query={"_id":username}
         userData=profs.find_one(query)
         total=recipe_price*amount
         if userData[username]==passwd:
             if userData["money"]>=total:
-                for w in materials:
+                for w in material:
                     try:
                         j=rawNeeds[w].keys()
                         print(j)
                     except:
-                        print(w)
-                        if userData[w]>=rawNeeds[w]*amount:
-                                rawAmt=rawNeeds[w]*amount
-                                userData["recipes"][materialName]+=amount
-                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w:userData[w]-rawAmt}}
+                        print(w.lower())
+                        if userData[w.lower()]>=rawNeeds[material.index(w)]["amount"]*amount:
+                                rawAmt=rawNeeds[material.index(w)]["amount"]*amount
+                                userData["recipes"][materialName][materialSubType]+=amount
+                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w.lower():userData[w.lower()]-rawAmt}}
                                 profs.update_one(query, update_operation)
-                                if w==list(rawNeeds.keys())[-1]:
+                                if w==material[-1]:
                                     return {"result":"Success"}
                         else:
                             return{"result":"Not Sufficient Materials"}
@@ -233,9 +304,9 @@ def craftRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
                                 rawAmt=rawNeeds[w][t]*amount
                                 userData["recipes"][materialName][materialSubType]+=amount
                                 userData[w][t]-=rawAmt
-                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w:userData[w]}}
+                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w.lower():userData[w.lower()]-rawAmt}}
                                 profs.update_one(query, update_operation)
-                                if w==list(rawNeeds.keys())[-1] and t==list(rawNeeds[w].keys())[-1]:
+                                if w==list(rawNeeds.keys())[-1] and t==list(rawNeeds[w.lower()].keys())[-1]:
                                     return {"result":"Success"}
                                 else:
                                     continue
