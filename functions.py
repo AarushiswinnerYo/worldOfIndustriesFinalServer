@@ -4,6 +4,8 @@ import pickle
 import random
 from pymongo import MongoClient
 import tokenGenerator as tg
+from werkzeug.security import check_password_hash, generate_password_hash
+
 
 cluster=os.getenv("MDB_CLUST")
 client=MongoClient(cluster)
@@ -109,6 +111,28 @@ def listListings(typeOfMaterial,material):
     print(finalList)
     return finalList
 
+def verify_login(entered_user: str, entered_passwd: str) -> bool:
+    user_doc = profs.find_one({"_id": entered_user})
+    if not user_doc:
+        return False
+
+    stored = user_doc.get(entered_user, "")
+
+    # Hashed password (Werkzeug hashes start with "scrypt:" or "pbkdf2:")
+    if stored.startswith(("scrypt:", "pbkdf2:")):
+        return check_password_hash(stored, entered_passwd)
+
+    # Legacy plain-text password -> verify and upgrade to hash
+    if stored == entered_passwd:
+        profs.update_one(
+            {"_id": entered_user},
+            {"$set": {entered_user: generate_password_hash(entered_passwd)}},
+        )
+        return True
+
+    return False
+
+
 def buyFunc(token, amount, passwd, materialName, materialSubType=""):
     userNameData=tl.find_one({"token": token})
     username=userNameData['_id']
@@ -117,7 +141,7 @@ def buyFunc(token, amount, passwd, materialName, materialSubType=""):
         query={"_id":username}
         userData=profs.find_one(query)
         total=material_price*amount
-        if userData[username]==passwd:
+        if verify_login(username, passwd):
             if userData["money"]>=total:
                 update_operation={"$set":{"money": userData["money"]-total, materialName:userData[materialName]+amount}}
                 profs.update_one(query, update_operation)
@@ -130,7 +154,7 @@ def buyFunc(token, amount, passwd, materialName, materialSubType=""):
         query={"_id":username}
         userData=profs.find_one(query)
         total=material_price[materialSubType]*amount
-        if userData[username]==passwd:
+        if verify_login(username, passwd):
             if userData["money"]>=total:
                 userData[materialName][materialSubType]+=amount
                 update_operation={"$set":{"money": userData["money"]-total, materialName:userData[materialName]}}
@@ -149,7 +173,7 @@ def sellFunc(token, amount, passwd, materialName, materialSubType=""):
         query={"_id":username}
         userData=profs.find_one(query)
         total=material_price*amount
-        if userData[username]==passwd:
+        if verify_login(username, passwd):
             if userData[materialName]>=amount:
                 update_operation={"$set":{"money": userData["money"]+total, materialName:userData[materialName]-amount}}
                 profs.update_one(query, update_operation)
@@ -162,7 +186,7 @@ def sellFunc(token, amount, passwd, materialName, materialSubType=""):
         query={"_id":username}
         userData=profs.find_one(query)
         total=material_price[materialSubType]*amount
-        if userData[username]==passwd:
+        if verify_login(username, passwd):
             if userData[materialName][materialSubType]>=amount:
                 userData[materialName][materialSubType]-=amount
                 update_operation={"$set":{"money": userData["money"]+total, materialName:userData[materialName]}}
@@ -181,7 +205,7 @@ def sellRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
         query={"_id":username}
         userData=profs.find_one(query)
         total=material_price*amount
-        if userData[username]==passwd:
+        if verify_login(username, passwd):
             if userData["recipes"][materialName]>=amount:
                 userData["recipes"][materialName]-=amount
                 update_operation={"$set":{"money": userData["money"]+total, "recipes":userData["recipes"]}}
@@ -195,7 +219,7 @@ def sellRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
         query={"_id":username}
         userData=profs.find_one(query)
         total=material_price[materialSubType]*amount
-        if userData[username]==passwd:
+        if verify_login(username, passwd):
             if userData["recipes"][materialName][materialSubType]>=amount:
                 userData["recipes"][materialName][materialSubType]-=amount
                 update_operation={"$set":{"money": userData["money"]+total, "recipes":userData["recipes"]}}
@@ -234,7 +258,7 @@ def craftRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
         query={"_id":username}
         userData=profs.find_one(query)
         total=recipe_price*amount
-        if userData[username]==passwd:
+        if verify_login(username, passwd):
             if userData["money"]>=total:
                 for w in material:
                     try:
@@ -281,7 +305,7 @@ def craftRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
         query={"_id":username}
         userData=profs.find_one(query)
         total=recipe_price*amount
-        if userData[username]==passwd:
+        if verify_login(username, passwd):
             if userData["money"]>=total:
                 for w in material:
                     try:
@@ -356,7 +380,7 @@ def login(user, passwd):
     if f==None:
         return "User not found!"
     else:
-        if profs.distinct(user)==[passwd]:
+        if verify_login(user, passwd):
             print(profs.distinct(user))
             print(type(profs.distinct(user)))
             return "correct!"
