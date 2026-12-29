@@ -62,15 +62,15 @@ def get_craft_prices(request: Request):
     return pricesCraft
 
 @app.post("/buy")
-def buy_materials(token: str, amount: int, passwd: str, material_name:str, material_subtype="", request: Request):
+def buy_materials(token: str, amount: int, passwd: str, material_name:str, request: Request, material_subtype=""):
     return buyFunc(token=token, amount=amount, passwd=passwd, materialName=material_name,materialSubType=material_subtype)
 
 @app.post("/sell")
-def sell_materials(token: str, amount: int, passwd: str, material_name:str, material_subtype="", request: Request):
+def sell_materials(token: str, amount: int, passwd: str, material_name:str, request: Request, material_subtype=""):
     return sellFunc(token=token, amount=amount, passwd=passwd, materialName=material_name,materialSubType=material_subtype)
 
 @app.post("/sellrec")
-def sell_recipe(token: str, amount: int, passwd: str, material_name:str, material_subtype="", request: Request):
+def sell_recipe(token: str, amount: int, passwd: str, material_name:str, request: Request, material_subtype=""):
     return sellRecipeFunc(token=token, amount=amount, passwd=passwd, materialName=material_name,materialSubType=material_subtype)
 
 @app.post("/sellRecipePrices")
@@ -79,7 +79,7 @@ def get_recipe_selling_prices(request: Request):
     return pricesSellRecipe
 
 @app.post("/craft")
-def craft_recipes(token: str, amount: int, passwd: str, recipe_name:str, recipe_subtype="", request: Request):
+def craft_recipes(token: str, amount: int, passwd: str, recipe_name:str, request: Request, recipe_subtype=""):
     return craftRecipeFunc(token=token, amount=amount, passwd=passwd, materialName=recipe_name,materialSubType=recipe_subtype)
 
 @app.post("/sellPrices")
