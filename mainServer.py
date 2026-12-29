@@ -26,7 +26,7 @@ app.add_middleware(
 )
 
 @app.get("/")
-@limiter.limit("1/minute")
+@limiter.limit("60/minute")
 def read_root(request: Request):
     return {"Hello": "World"}
 
