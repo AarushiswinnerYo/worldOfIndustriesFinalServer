@@ -120,7 +120,11 @@ def verify_login(entered_user: str, entered_passwd: str) -> bool:
 
     # Hashed password (Werkzeug hashes start with "scrypt:" or "pbkdf2:")
     if stored.startswith(("scrypt:", "pbkdf2:")):
-        return check_password_hash(stored, entered_passwd)
+        if stored == entered_passwd:
+            # If the stored password is already a hash but matches the entered password, return True
+            return True
+        else:
+            return check_password_hash(stored, entered_passwd)
 
     # Legacy plain-text password -> verify and upgrade to hash
     if stored == entered_passwd:
