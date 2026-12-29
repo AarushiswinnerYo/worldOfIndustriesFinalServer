@@ -123,8 +123,7 @@ def verify_login(entered_user: str, entered_passwd: str) -> bool:
         if stored == entered_passwd:
             # If the stored password is already a hash but matches the entered password, return True
             return True
-        else:
-            return check_password_hash(stored, entered_passwd)
+        return check_password_hash(stored, entered_passwd)
 
     # Legacy plain-text password -> verify and upgrade to hash
     if stored == entered_passwd:
