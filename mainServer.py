@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from pydantic import BaseModel
 from tokenGenerator import gen
 from functions import *
@@ -27,18 +27,18 @@ app.add_middleware(
 
 @app.get("/")
 @limiter.limit("1/minute")
-def read_root():
+def read_root(request: Request):
     return {"Hello": "World"}
 
 app.mount("/.well-known", StaticFiles(directory=".well-known"), name="well-known")
 
 @app.post("/signup")
-def signup_user(username: str, passwd: str):
+def signup_user(username: str, passwd: str, request: Request):
     signRes=signUp(username, passwd)
     return {"result": signRes}
 
 @app.post("/login")
-def login_user(username: str, passwd: str):
+def login_user(username: str, passwd: str, request: Request):
     loginRes=login(username, passwd)
     if loginRes=="correct!":
         loginT=loginToken(username)
@@ -47,47 +47,47 @@ def login_user(username: str, passwd: str):
         return {"result": loginRes}
 
 @app.post("/loginToken")
-def get_login_token(token: str):
+def get_login_token(token: str, request: Request):
     lt=tokenLogin(token)
     return {"user":lt}
 
 @app.post("/buyPrices")
-def get_buy_prices():
+def get_buy_prices(request: Request):
     prices=getBuyPrices()
     return prices
 
 @app.post("/craftPrices")
-def get_craft_prices():
+def get_craft_prices(request: Request):
     pricesCraft=getCraftPrices()
     return pricesCraft
 
 @app.post("/buy")
-def buy_materials(token: str, amount: int, passwd: str, material_name:str, material_subtype=""):
+def buy_materials(token: str, amount: int, passwd: str, material_name:str, material_subtype="", request: Request):
     return buyFunc(token=token, amount=amount, passwd=passwd, materialName=material_name,materialSubType=material_subtype)
 
 @app.post("/sell")
-def sell_materials(token: str, amount: int, passwd: str, material_name:str, material_subtype=""):
+def sell_materials(token: str, amount: int, passwd: str, material_name:str, material_subtype="", request: Request):
     return sellFunc(token=token, amount=amount, passwd=passwd, materialName=material_name,materialSubType=material_subtype)
 
 @app.post("/sellrec")
-def sell_recipe(token: str, amount: int, passwd: str, material_name:str, material_subtype=""):
+def sell_recipe(token: str, amount: int, passwd: str, material_name:str, material_subtype="", request: Request):
     return sellRecipeFunc(token=token, amount=amount, passwd=passwd, materialName=material_name,materialSubType=material_subtype)
 
 @app.post("/sellRecipePrices")
-def get_recipe_selling_prices():
+def get_recipe_selling_prices(request: Request):
     pricesSellRecipe=getRecipeSellPrices()
     return pricesSellRecipe
 
 @app.post("/craft")
-def craft_recipes(token: str, amount: int, passwd: str, recipe_name:str, recipe_subtype=""):
+def craft_recipes(token: str, amount: int, passwd: str, recipe_name:str, recipe_subtype="", request: Request):
     return craftRecipeFunc(token=token, amount=amount, passwd=passwd, materialName=recipe_name,materialSubType=recipe_subtype)
 
 @app.post("/sellPrices")
-def get_sell_prices():
+def get_sell_prices(request: Request):
     pricesSell=getSellPrices()
     return pricesSell
 
 @app.post('/userInfo')
-def get_User_Info(token: str):
+def get_User_Info(token: str, request: Request):
     info=showInv(token)
     return {"info":info}
