@@ -6,7 +6,6 @@ from pymongo import MongoClient
 import tokenGenerator as tg
 from werkzeug.security import check_password_hash, generate_password_hash
 
-
 cluster=os.getenv("MDB_CLUST")
 client=MongoClient(cluster)
 songLikesDB=client.songLikes
