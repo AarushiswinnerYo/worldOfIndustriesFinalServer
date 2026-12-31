@@ -1,149 +1,122 @@
-import time
-from functions import names_col, recipes_col, price_col, _get_nested
+import os
+from pymongo import MongoClient
+from werkzeug.security import check_password_hash
 
-MIN_CYCLE_TIME = 1.0  # seconds
+MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
+client = MongoClient(MONGO_URI)
 
-# Default timers (in seconds) when the player does the task manually (0 workers)
-DEFAULT_TIMERS = {
-    "stockers": 30.0,
-    "crafters": 60.0,
-    "deliverers": 45.0,
-}
+db = client["Users"]  # Match your exact database name
 
+names_col = db["names"]
+login_tokens_col = db["loginTokens"]
 
-def start_crafter_task(username: str, product_name: str, base_time: float | None = None) -> dict:
-    """Starts crafting `product_name` (manual if 0 workers, automated if 1+ workers)."""
-    if not recipes_col.find_one({"_id": product_name}):
-        return {"result": f"Recipe '{product_name}' does not exist."}
-
-    timer = float(base_time) if base_time is not None else DEFAULT_TIMERS["crafters"]
-
-    names_col.update_one(
-        {"_id": username},
-        {
-            "$set": {
-                "tasks.crafters": {
-                    "target": product_name,
-                    "base_time": timer,
-                    "last_tick": time.time(),
-                    "active": True,
-                }
-            }
-        },
-    )
-    return {"result": "Success"}
+VALID_CATEGORIES = {"stockers", "crafters", "deliverers"}
 
 
-def sync_crafter_task(username: str, money_field: str = "money") -> dict:
-    """
-    Syncs crafter progress:
-    - 0 workers: completes 1 manual craft after `base_time`, then stops.
-    - 1+ workers: completes all elapsed cycles automatically at `base_time / workers`.
-    """
+def _verify_password(stored_pw: str, provided_pw: str) -> bool:
+    if not stored_pw:
+        return False
+    if stored_pw.startswith(("pbkdf2:", "scrypt:")):
+        return check_password_hash(stored_pw, provided_pw)
+    return stored_pw == provided_pw
+
+
+def _authenticate(token: str, password: str, token_field: str = "token"):
+    token_doc = login_tokens_col.find_one({token_field: token})
+    if not token_doc:
+        return None, None, "Invalid token."
+
+    username = token_doc["_id"]
     user = names_col.find_one({"_id": username})
     if not user:
-        return {"result": "User profile not found."}
+        return None, None, "User profile not found."
 
-    task = user.get("tasks", {}).get("crafters")
-    workers = user.get("workers", {}).get("crafters", 0)
+    stored_pw = user.get(username)
+    if not _verify_password(str(stored_pw or ""), password):
+        return None, None, "Invalid password."
 
-    if not task or not task.get("target") or not task.get("active", False):
-        return {"result": {"active": False, "crafted": 0}}
+    return username, user, None
 
-    now = time.time()
-    product_name = task["target"]
-    base_time = float(task.get("base_time", DEFAULT_TIMERS["crafters"]))
-    last_tick = float(task.get("last_tick", now))
-    is_manual = workers < 1
 
-    # Manual uses default base_time; workers divide it
-    cycle_time = base_time if is_manual else max(MIN_CYCLE_TIME, base_time / workers)
-    elapsed = now - last_tick
+def allot_workers(
+    token: str,
+    password: str,
+    category: str,
+    count: int,
+    token_field: str = "token",
+) -> dict:
+    """Moves `count` workers from idle into `category`."""
+    category = category.strip().lower()
+    if category not in VALID_CATEGORIES:
+        return {"result": f"Invalid category. Choose from: {', '.join(sorted(VALID_CATEGORIES))}."}
+    if not isinstance(count, int) or count < 1:
+        return {"result": "Count must be at least 1."}
 
-    # Manual mode only ever runs 1 cycle per start
-    cycles_due = (1 if elapsed >= cycle_time else 0) if is_manual else int(elapsed // cycle_time)
+    username, _, err = _authenticate(token, password, token_field)
+    if err:
+        return {"result": err}
 
-    if cycles_due < 1:
-        return {
-            "result": {
-                "active": True,
-                "mode": "manual" if is_manual else "auto",
-                "target": product_name,
-                "crafted": 0,
-                "cycle_time": round(cycle_time, 2),
-                "seconds_remaining": round(cycle_time - elapsed, 2),
-            }
-        }
+    # Atomic check & transfer: idle -> category
+    result = names_col.update_one(
+        {"_id": username, "workers.idle": {"$gte": count}},
+        {"$inc": {"workers.idle": -count, f"workers.{category}": count}},
+    )
 
-    # Fetch recipe & fee
-    recipe = recipes_col.find_one({"_id": product_name})
-    if not recipe:
-        return {"result": f"Recipe '{product_name}' no longer exists."}
+    if result.modified_count == 1:
+        return {"result": "Success"}
 
-    craft_prices = price_col.find_one({"_id": "craftingprices"}) or {}
-    unit_fee = craft_prices.get(product_name, 0)
+    user = names_col.find_one({"_id": username}, {"workers": 1}) or {}
+    idle = user.get("workers", {}).get("idle", 0)
+    return {"result": f"Not enough idle workers. Need {count}, have {idle}."}
 
-    # Cap cycles_due by what the player can afford
-    max_craftable = cycles_due
-    if unit_fee > 0:
-        max_craftable = min(max_craftable, int(user.get(money_field, 0) // unit_fee))
 
-    for req in recipe.get("requirements", []):
-        have = _get_nested(user, req["item"], 0)
-        amt = int(req["amount"])
-        if amt > 0:
-            max_craftable = min(max_craftable, int(have // amt))
+def unassign_workers(
+    token: str,
+    password: str,
+    category: str,
+    count: int,
+    token_field: str = "token",
+) -> dict:
+    """Moves `count` workers from `category` back to idle."""
+    category = category.strip().lower()
+    if category not in VALID_CATEGORIES:
+        return {"result": f"Invalid category. Choose from: {', '.join(sorted(VALID_CATEGORIES))}."}
+    if not isinstance(count, int) or count < 1:
+        return {"result": "Count must be at least 1."}
 
-    if max_craftable < 1:
-        update_fields = {"tasks.crafters.last_tick": now}
-        if is_manual:
-            update_fields["tasks.crafters.active"] = False
-        names_col.update_one({"_id": username}, {"$set": update_fields})
-        return {
-            "result": {
-                "active": not is_manual,
-                "mode": "manual" if is_manual else "auto",
-                "target": product_name,
-                "crafted": 0,
-                "status": "Stopped (missing materials or money)",
-                "cycle_time": round(cycle_time, 2),
-                "seconds_remaining": 0 if is_manual else round(cycle_time, 2),
-            }
-        }
+    username, _, err = _authenticate(token, password, token_field)
+    if err:
+        return {"result": err}
 
-    new_last_tick = now if is_manual else last_tick + (cycles_due * cycle_time)
-    total_fee = unit_fee * max_craftable
+    # Atomic check & transfer: category -> idle
+    result = names_col.update_one(
+        {"_id": username, f"workers.{category}": {"$gte": count}},
+        {"$inc": {f"workers.{category}": -count, "workers.idle": count}},
+    )
 
-    # Atomic update
-    query = {"_id": username, "tasks.crafters.last_tick": last_tick}
-    inc_ops = {f"recipes.{product_name}": max_craftable}
-    set_ops = {"tasks.crafters.last_tick": new_last_tick}
+    if result.modified_count == 1:
+        return {"result": "Success"}
 
-    if is_manual:
-        set_ops["tasks.crafters.active"] = False  # Stop after 1 manual craft
+    user = names_col.find_one({"_id": username}, {"workers": 1}) or {}
+    assigned = user.get("workers", {}).get(category, 0)
+    return {"result": f"Not enough workers in {category}. Need {count}, have {assigned}."}
 
-    if total_fee > 0:
-        query[money_field] = {"$gte": total_fee}
-        inc_ops[money_field] = -total_fee
 
-    for req in recipe.get("requirements", []):
-        path = req["item"]
-        needed = int(req["amount"]) * max_craftable
-        query[path] = {"$gte": needed}
-        inc_ops[path] = inc_ops.get(path, 0) - needed
+def get_workers(token: str, password: str, token_field: str = "token") -> dict:
+    """Returns the player's current worker breakdown."""
+    _, user, err = _authenticate(token, password, token_field)
+    if err:
+        return {"result": err}
 
-    res = names_col.update_one(query, {"$inc": inc_ops, "$set": set_ops})
-
-    crafted_count = max_craftable if res.modified_count == 1 else 0
-    remaining = 0.0 if is_manual else max(0.0, cycle_time - (now - new_last_tick))
+    workers = user.get("workers", {})
+    if not isinstance(workers, dict):
+        workers = {"idle": 0, "stockers": 0, "crafters": 0, "deliverers": 0}
 
     return {
         "result": {
-            "active": not is_manual,
-            "mode": "manual" if is_manual else "auto",
-            "target": product_name,
-            "crafted": crafted_count,
-            "cycle_time": round(cycle_time, 2),
-            "seconds_remaining": round(remaining, 2),
+            "idle": workers.get("idle", 0),
+            "stockers": workers.get("stockers", 0),
+            "crafters": workers.get("crafters", 0),
+            "deliverers": workers.get("deliverers", 0),
         }
     }
