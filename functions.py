@@ -252,101 +252,90 @@ def getRecReq(recipe_name, recipe_suptype):
     requirements=rawMaterialToRecipe.find_one({"_id":recipe_name})
     return requirements['requirements']
 
-def craftRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
-    userNameData=tl.find_one({"token": token})
-    username=userNameData['_id']
-    material=[]
-    if materialSubType=="":
-        recipe_price=price.find_one({"_id":"craftingprices"}, {'_id':0})[materialName]
-        rawMats=rawMaterialToRecipe.find_one({"recipes":{"$exists":True}}, {"_id":0})
-        rawNeeds=rawMats["recipes"][materialName]
-        material=rawNeeds.keys()
-        query={"_id":username}
-        userData=profs.find_one(query)
-        total=recipe_price*amount
-        if verify_login(username, passwd):
-            if userData["money"]>=total:
-                for w in material:
-                    try:
-                        j=rawNeeds[w].keys()
-                        print(j)
-                    except:
-                        print(w.lower())
-                        if userData[w.lower()]>=rawNeeds[w.lower()]*amount:
-                                rawAmt=rawNeeds[w.lower()]*amount
-                                userData["recipes"][materialName][materialSubType]+=amount
-                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w.lower():userData[w.lower()]-rawAmt}}
-                                profs.update_one(query, update_operation)
-                                if w==list(rawNeeds.keys())[-1]:
-                                    return {"result":"Success"}
-                                else:
-                                    continue
-                        else:
-                            return{"result":"Not Sufficient Materials"}
-                    else:
-                        for t in j:
-                            if userData[w][t]>=rawNeeds[w][t]*amount:
-                                rawAmt=rawNeeds[w][t]*amount
-                                userData["recipes"][materialName][materialSubType]+=amount
-                                userData[w][t]-=rawAmt
-                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w.lower():userData[w.lower()]-rawAmt}}
-                                profs.update_one(query, update_operation)
-                                if t==list(rawNeeds[w].keys())[-1] and w==list(rawNeeds.keys())[-1]:
-                                    return {"result":"Success"}
-                                else:
-                                    continue
-                            else:
-                                return{"result":"Not Sufficient Materials"}
-            else:
-                return {"result":"Not Sufficient Funds"}
-        else:
-            return {"result":"Incorrect Password"}
-    else:
-        recipe_price=price.find_one({"_id":"craftingprices"}, {'_id':0})[materialSubType]
-        rawMats=rawMaterialToRecipe.find_one({"_id":materialSubType})
-        print(rawMats)
-        rawNeeds=rawMats["requirements"]
-        for i in rawNeeds:
-            material.append(i["item"])
-        query={"_id":username}
-        userData=profs.find_one(query)
-        total=recipe_price*amount
-        if verify_login(username, passwd):
-            if userData["money"]>=total:
-                for w in material:
-                    try:
-                        j=rawNeeds[w].keys()
-                        print(j)
-                    except:
-                        print(w.lower())
-                        if userData[w.lower()]>=rawNeeds[material.index(w)]["amount"]*amount:
-                                rawAmt=rawNeeds[material.index(w)]["amount"]*amount
-                                userData["recipes"][materialName][materialSubType]+=amount
-                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w.lower():userData[w.lower()]-rawAmt}}
-                                profs.update_one(query, update_operation)
-                                if w==material[-1]:
-                                    return {"result":"Success"}
-                        else:
-                            return{"result":"Not Sufficient Materials"}
-                    else:
-                        for t in j:
-                            if userData[w][t]>=rawNeeds[w][t]*amount:
-                                rawAmt=rawNeeds[w][t]*amount
-                                userData["recipes"][materialName][materialSubType]+=amount
-                                userData[w][t]-=rawAmt
-                                update_operation={"$set":{"money": userData["money"]-total, "recipes":userData["recipes"], w.lower():userData[w.lower()]-rawAmt}}
-                                profs.update_one(query, update_operation)
-                                if w==list(rawNeeds.keys())[-1] and t==list(rawNeeds[w.lower()].keys())[-1]:
-                                    return {"result":"Success"}
-                                else:
-                                    continue
-                            else:
-                                return{"result":"Not Sufficient Materials"}
-            else:
-                return {"result":"Not Sufficient Funds"}
-        else:
-            return {"result":"Incorrect Password"}
 
+def _get_nested(doc, path, default=0):
+    val = doc
+    for key in path.split("."):
+        if isinstance(val, dict) and key in val:
+            val = val[key]
+        else:
+            return default
+    return val
+
+def _get_nested(doc: dict, path: str, default=0):
+    val = doc
+    for key in path.split("."):
+        if isinstance(val, dict) and key in val:
+            val = val[key]
+        else:
+            return default
+    return val
+
+
+def craft_item(
+    names_col,
+    recipes_col,
+    price_col,
+    username: str,
+    product_name: str,
+    qty: int = 1,
+    money_field: str = "money",
+) -> dict:
+    if not isinstance(qty, int) or qty < 1:
+        return {"result": "Quantity must be at least 1."}
+
+    # 1. Fetch the recipe
+    recipe = recipes_col.find_one({"_id": product_name})
+    if not recipe:
+        return {"result": f"Recipe '{product_name}' does not exist."}
+
+    # 2. Fetch the crafting fee
+    craft_prices_doc = price_col.find_one({"_id": "craftingprices"}) or {}
+    unit_fee = craft_prices_doc.get(product_name, 0)
+    total_fee = unit_fee * qty
+
+    # 3. Build atomic filter & $inc update
+    query = {"_id": username}
+    inc_ops = {f"recipes.{product_name}": qty}
+
+    if total_fee > 0:
+        query[money_field] = {"$gte": total_fee}
+        inc_ops[money_field] = -total_fee
+
+    for req in recipe.get("requirements", []):
+        path = req["item"]
+        needed = int(req["amount"]) * qty
+        query[path] = {"$gte": needed}
+        inc_ops[path] = inc_ops.get(path, 0) - needed
+
+    # 4. Execute atomic update
+    result = names_col.update_one(query, {"$inc": inc_ops})
+
+    if result.modified_count == 1:
+        return {"result": "Success"}
+
+    # 5. Diagnose why it failed
+    user = names_col.find_one({"_id": username})
+    if not user:
+        return {"result": "User profile not found."}
+
+    if total_fee > 0 and user.get(money_field, 0) < total_fee:
+        return {
+            "result": f"Not enough money. Need {total_fee}, have {user.get(money_field, 0)}."
+        }
+
+    missing = []
+    for req in recipe.get("requirements", []):
+        path = req["item"]
+        needed = int(req["amount"]) * qty
+        have = _get_nested(user, path, 0)
+        if have < needed:
+            missing.append(f"{path} (need {needed}, have {have})")
+
+    if missing:
+        return {"result": "Missing materials: " + ", ".join(missing)}
+
+    return {"result": "Crafting failed. Please try again."}
 def showInv(token):
     f=tl.find_one({"token":token})
     user=f["_id"]
