@@ -101,9 +101,15 @@ def get_sell_prices(request: Request):
     pricesSell=getSellPrices()
     return pricesSell
 
-@app.post("/recipeReq")
-def get_recipe_requirements(request: Request, recipe_name:str, recipe_suptype=""):
-    return getRecReq(recipe_name, recipe_suptype)
+@app.get("/requirements/{product_name}")
+def single_requirements_endpoint(product_name: str):
+    return get_recipe_requirements(product_name)
+
+
+# Get requirements for all recipes (GET /requirements)
+@app.get("/requirements")
+def all_requirements_endpoint():
+    return get_all_requirements()
 
 @app.post('/userInfo')
 def get_User_Info(token: str, request: Request):

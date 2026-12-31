@@ -255,7 +255,18 @@ def getCraftPrices():
 def getRecReq(recipe_name, recipe_suptype):
     requirements=rawMaterialToRecipe.find_one({"_id":recipe_name})
     return requirements['requirements']
+def get_recipe_requirements(product_name: str) -> dict:
+    recipe = recipes_col.find_one({"_id": product_name}, {"_id": 0, "requirements": 1})
+    if not recipe:
+        return {"result": f"Recipe '{product_name}' does not exist."}
+    return {"result": recipe.get("requirements", [])}
 
+
+def get_all_requirements() -> dict:
+    recipes = recipes_col.find({}, {"requirements": 1})
+    return {
+        "result": {r["_id"]: r.get("requirements", []) for r in recipes}
+    }
 
 def _get_nested(doc, path, default=0):
     val = doc
