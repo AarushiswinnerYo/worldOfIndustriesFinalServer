@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
+from typing import Optional
 from tokenGenerator import gen
 from functions import *
 from fastapi.staticfiles import StaticFiles
@@ -28,18 +29,25 @@ class BuyStartRequest(BaseModel):
     token: str
     password: str
     material_name: str      # e.g. "wood" or "steel.type1"
-    material_subtype: str
-    item_path=f'{material_name}.{material_subtype}'
+    material_subtype: Optional[str]= None
     qty_per_cycle: int = 1
+    @property  # Use @computed_field instead if you need it in .model_dump()
+    def item_path(self) -> str:
+        if self.material_subtype:
+            return f"{self.material_name}.{self.material_subtype}"
+        return self.material_name
 
 class SellStartRequest(BaseModel):
     token: str
     password: str
     material_name: str      # e.g. "wood" or "steel.type1"
-    material_subtype: str
-    item_name=f'{material_name}.{material_subtype}'
-    item_type: str = "raw"  # "raw" or "recipe"
+    material_subtype: Optional[str]=None
     qty_per_cycle: int = 1
+    @property  # Use @computed_field instead if you need it in .model_dump()
+    def item_name(self) -> str:
+        if self.material_subtype:
+            return f"{self.material_name}.{self.material_subtype}"
+        return self.material_name
 
 
 class CraftStartRequest(BaseModel):
