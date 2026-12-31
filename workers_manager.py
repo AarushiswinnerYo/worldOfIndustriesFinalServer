@@ -12,7 +12,44 @@ login_tokens_col = db["loginTokens"]
 
 VALID_CATEGORIES = {"stockers", "crafters", "deliverers"}
 
+price_col = db["Price"]
+DEFAULT_WORKER_COST = 500
 
+
+def get_worker_cost() -> int:
+    doc = price_col.find_one({"_id": "workerprice"}) or {}
+    return int(doc.get("price", DEFAULT_WORKER_COST))
+
+
+def hire_workers(
+    token: str,
+    password: str,
+    count: int = 1,
+    money_field: str = "money",
+    token_field: str = "token",
+) -> dict:
+    """Atomically deducts money (using live MongoDB price) and adds `count` workers to `workers.idle`."""
+    if not isinstance(count, int) or count < 1:
+        return {"result": "Count must be at least 1."}
+
+    username, _, err = _authenticate(token, password, token_field)
+    if err:
+        return {"result": err}
+
+    worker_cost = get_worker_cost()
+    total_cost = worker_cost * count
+
+    result = names_col.update_one(
+        {"_id": username, money_field: {"$gte": total_cost}},
+        {"$inc": {money_field: -total_cost, "workers.idle": count}},
+    )
+
+    if result.modified_count == 1:
+        return {"result": "Success"}
+
+    user = names_col.find_one({"_id": username}, {money_field: 1}) or {}
+    have = user.get(money_field, 0)
+    return {"result": f"Not enough money. Need {total_cost}, have {have}."}
 def _verify_password(stored_pw: str, provided_pw: str) -> bool:
     if not stored_pw:
         return False

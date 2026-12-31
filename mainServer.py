@@ -1,6 +1,5 @@
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
-from workers_manager import allot_workers, unassign_workers, get_workers
 from tokenGenerator import gen
 from functions import *
 from fastapi.staticfiles import StaticFiles
@@ -8,6 +7,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
+from workers_manager import (
+    allot_workers,
+    unassign_workers,
+    get_workers,
+    hire_workers,
+    get_worker_cost,
+)
 
 app = FastAPI()
 limiter = Limiter(key_func=get_remote_address, default_limits=["1000/hour"])
@@ -89,6 +95,27 @@ def unassign_workers_endpoint(req: WorkerActionRequest, request: Request):
 def worker_status_endpoint(req: WorkerStatusRequest, request: Request):
     return get_workers(token=req.token, password=req.password)
 
+class HireWorkersRequest(BaseModel):
+    token: str
+    password: str
+    count: int = 1
+
+
+# Fetch current worker hire price from MongoDB
+@app.get("/workers/price")
+def worker_price_endpoint():
+    return {"result": get_worker_cost()}
+
+
+# Hire workers using the live MongoDB price
+@app.post("/workers/hire")
+def hire_workers_endpoint(req: HireWorkersRequest):
+    return hire_workers(
+        token=req.token,
+        password=req.password,
+        count=req.count,
+        money_field="money",
+    )
 
 @app.post("/buyPrices")
 def get_buy_prices(request: Request):
