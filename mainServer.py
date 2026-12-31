@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
+from workers_manager import allot_workers, unassign_workers, get_workers
 from tokenGenerator import gen
 from functions import *
 from fastapi.staticfiles import StaticFiles
@@ -50,6 +51,44 @@ def login_user(username: str, passwd: str, request: Request):
 def get_login_token(token: str, request: Request):
     lt=tokenLogin(token)
     return {"user":lt}
+
+
+class WorkerActionRequest(BaseModel):
+    token: str
+    password: str
+    category: str  # "stockers", "crafters", or "deliverers"
+    count: int
+
+
+class WorkerStatusRequest(BaseModel):
+    token: str
+    password: str
+
+
+@app.post("/workers/allot")
+def allot_workers_endpoint(req: WorkerActionRequest, request: Request):
+    return allot_workers(
+        token=req.token,
+        password=req.password,
+        category=req.category,
+        count=req.count,
+    )
+
+
+@app.post("/workers/unassign")
+def unassign_workers_endpoint(req: WorkerActionRequest, request: Request):
+    return unassign_workers(
+        token=req.token,
+        password=req.password,
+        category=req.category,
+        count=req.count,
+    )
+
+
+@app.post("/workers/status")
+def worker_status_endpoint(req: WorkerStatusRequest, request: Request):
+    return get_workers(token=req.token, password=req.password)
+
 
 @app.post("/buyPrices")
 def get_buy_prices(request: Request):
