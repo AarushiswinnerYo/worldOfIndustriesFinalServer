@@ -2,7 +2,7 @@ import os
 from pymongo import MongoClient
 from werkzeug.security import check_password_hash
 
-MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
+MONGO_URI = os.getenv("MDB_CLUST")
 client = MongoClient(MONGO_URI)
 
 db = client["Users"]  # Match your exact database name
