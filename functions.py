@@ -248,6 +248,10 @@ def getCraftPrices():
     craftingPrices=price.find_one({"_id":"craftingprices"}, {"_id":0})
     return craftingPrices
 
+def getRecReq(recipe_name, recipe_suptype):
+    requirements=rawMaterialToRecipe.find_one({"_id":recipe_name})
+    return requirements['requirements']
+
 def craftRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
     userNameData=tl.find_one({"token": token})
     username=userNameData['_id']

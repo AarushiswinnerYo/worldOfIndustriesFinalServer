@@ -87,6 +87,10 @@ def get_sell_prices(request: Request):
     pricesSell=getSellPrices()
     return pricesSell
 
+@app.post("/recipeReq")
+def get_recipe_requirements(request: Request, recipe_name:str, recipe_suptype=""):
+    return getRecReq(recipe_name, recipe_suptype)
+
 @app.post('/userInfo')
 def get_User_Info(token: str, request: Request):
     info=showInv(token)
