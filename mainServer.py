@@ -8,7 +8,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
-app = FastAPI(docs_url=None)
+app = FastAPI()
 limiter = Limiter(key_func=get_remote_address, default_limits=["1000/hour"])
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
@@ -78,9 +78,23 @@ def get_recipe_selling_prices(request: Request):
     pricesSellRecipe=getRecipeSellPrices()
     return pricesSellRecipe
 
+class CraftRequest(BaseModel):
+    token: str
+    password: str
+    product_name: str
+    qty: int = 1
+
+
 @app.post("/craft")
-def craft_recipes(token: str, amount: int, passwd: str, recipe_name:str, request: Request, recipe_subtype=""):
-    return craft_item(token=token, amount=amount, passwd=passwd, materialName=recipe_name,materialSubType=recipe_subtype)
+def craft_endpoint(req: CraftRequest):
+    return craft_item(
+        token=req.token,
+        password=req.password,
+        product_name=req.product_name,
+        qty=req.qty,
+        money_field="money",
+        token_field="token",
+    )
 
 @app.post("/sellPrices")
 def get_sell_prices(request: Request):

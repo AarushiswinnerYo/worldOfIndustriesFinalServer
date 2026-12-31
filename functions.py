@@ -14,6 +14,10 @@ userIDs=songLikesDB.userIDs
 db=client.Users
 profs=db.names
 tl=db.loginTokens
+names_col = db["names"]
+recipes_col = db["recipes"]
+price_col = db["Price"]
+login_tokens_col = db["loginTokens"]
 lists=db.listings
 rawMaterialToRecipe=db.rawMaterialsToRecipes
 price=db.Price
@@ -272,29 +276,52 @@ def _get_nested(doc: dict, path: str, default=0):
     return val
 
 
+def _verify_password(stored_pw: str, provided_pw: str) -> bool:
+    if not stored_pw:
+        return False
+    if stored_pw.startswith(("pbkdf2:", "scrypt:")):
+        return check_password_hash(stored_pw, provided_pw)
+    return stored_pw == provided_pw
+
+
 def craft_item(
-    names_col,
-    recipes_col,
-    price_col,
-    username: str,
+    token: str,
+    password: str,
     product_name: str,
     qty: int = 1,
     money_field: str = "money",
+    token_field: str = "token",
 ) -> dict:
     if not isinstance(qty, int) or qty < 1:
         return {"result": "Quantity must be at least 1."}
 
-    # 1. Fetch the recipe
+    # 1. Resolve username from loginTokens collection
+    token_doc = login_tokens_col.find_one({token_field: token})
+    if not token_doc:
+        return {"result": "Invalid token."}
+
+    username = token_doc["_id"]
+
+    # 2. Fetch user profile & verify password
+    user = names_col.find_one({"_id": username})
+    if not user:
+        return {"result": "User profile not found."}
+
+    stored_pw = user.get(username)
+    if not _verify_password(str(stored_pw or ""), password):
+        return {"result": "Invalid password."}
+
+    # 3. Fetch the recipe
     recipe = recipes_col.find_one({"_id": product_name})
     if not recipe:
         return {"result": f"Recipe '{product_name}' does not exist."}
 
-    # 2. Fetch the crafting fee
+    # 4. Fetch the crafting fee
     craft_prices_doc = price_col.find_one({"_id": "craftingprices"}) or {}
     unit_fee = craft_prices_doc.get(product_name, 0)
     total_fee = unit_fee * qty
 
-    # 3. Build atomic filter & $inc update
+    # 5. Build atomic filter & $inc update
     query = {"_id": username}
     inc_ops = {f"recipes.{product_name}": qty}
 
@@ -308,16 +335,14 @@ def craft_item(
         query[path] = {"$gte": needed}
         inc_ops[path] = inc_ops.get(path, 0) - needed
 
-    # 4. Execute atomic update
+    # 6. Execute atomic update
     result = names_col.update_one(query, {"$inc": inc_ops})
 
     if result.modified_count == 1:
         return {"result": "Success"}
 
-    # 5. Diagnose why it failed
-    user = names_col.find_one({"_id": username})
-    if not user:
-        return {"result": "User profile not found."}
+    # 7. Re-fetch to report exact shortage
+    user = names_col.find_one({"_id": username}) or {}
 
     if total_fee > 0 and user.get(money_field, 0) < total_fee:
         return {
