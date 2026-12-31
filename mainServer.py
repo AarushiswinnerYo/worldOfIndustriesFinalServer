@@ -80,7 +80,7 @@ def get_recipe_selling_prices(request: Request):
 
 @app.post("/craft")
 def craft_recipes(token: str, amount: int, passwd: str, recipe_name:str, request: Request, recipe_subtype=""):
-    return craftRecipeFunc(token=token, amount=amount, passwd=passwd, materialName=recipe_name,materialSubType=recipe_subtype)
+    return craft_item(token=token, amount=amount, passwd=passwd, materialName=recipe_name,materialSubType=recipe_subtype)
 
 @app.post("/sellPrices")
 def get_sell_prices(request: Request):
