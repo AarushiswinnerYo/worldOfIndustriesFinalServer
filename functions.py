@@ -206,7 +206,7 @@ def sellFunc(token, amount, passwd, materialName, materialSubType=""):
 def sellRecipeFunc(token, amount, passwd, materialName, materialSubType=""):
     userNameData=tl.find_one({"token": token})
     username=userNameData['_id']
-    material_price=price.find_one({"sellRecipe":{"$exists":True}}, {'_id':0})["sellRecipe"]["recipes"][materialName]
+    material_price=price.find_one({"_id":'sellrecipe'})[materialName]
     if materialSubType=="":
         query={"_id":username}
         userData=profs.find_one(query)
@@ -252,9 +252,6 @@ def getCraftPrices():
     craftingPrices=price.find_one({"_id":"craftingprices"}, {"_id":0})
     return craftingPrices
 
-def getRecReq(recipe_name, recipe_suptype):
-    requirements=rawMaterialToRecipe.find_one({"_id":recipe_name})
-    return requirements['requirements']
 def get_recipe_requirements(product_name: str) -> dict:
     recipe = recipes_col.find_one({"_id": product_name}, {"_id": 0, "requirements": 1})
     if not recipe:
