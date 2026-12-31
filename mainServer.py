@@ -14,6 +14,48 @@ from workers_manager import (
     hire_workers,
     get_worker_cost,
 )
+from tasks_manager import (
+    start_stocker_task_auth,
+    sync_stocker_task_auth,
+    start_crafter_task_auth,
+    sync_crafter_task_auth,
+    start_deliverer_task_auth,
+    sync_deliverer_task_auth,
+)
+
+
+class BuyStartRequest(BaseModel):
+    token: str
+    password: str
+    material_name: str      # e.g. "wood" or "steel.type1"
+    material_subtype: str
+    item_path=f'{material_name}.{material_subtype}'
+    qty_per_cycle: int = 1
+
+class SellStartRequest(BaseModel):
+    token: str
+    password: str
+    material_name: str      # e.g. "wood" or "steel.type1"
+    material_subtype: str
+    item_name=f'{material_name}.{material_subtype}'
+    item_type: str = "raw"  # "raw" or "recipe"
+    qty_per_cycle: int = 1
+
+
+class CraftStartRequest(BaseModel):
+    token: str
+    password: str
+    product_name: str       # e.g. "Wooden Planks"
+
+
+class SyncRequest(BaseModel):
+    token: str
+    password: str
+
+
+class SyncRequest(BaseModel):
+    token: str
+    password: str
 
 app = FastAPI()
 limiter = Limiter(key_func=get_remote_address, default_limits=["1000/hour"])
@@ -128,39 +170,65 @@ def get_craft_prices(request: Request):
     return pricesCraft
 
 @app.post("/buy")
-def buy_materials(token: str, amount: int, passwd: str, material_name:str, request: Request, material_subtype=""):
-    return buyFunc(token=token, amount=amount, passwd=passwd, materialName=material_name,materialSubType=material_subtype)
+def buy_start_endpoint(req: BuyStartRequest, request: Request):
+    return start_stocker_task_auth(
+        token=req.token,
+        password=req.password,
+        item_path=req.item_path,
+        qty_per_cycle=req.qty_per_cycle,
+    )
+
+
+@app.post("/buy/sync")
+def buy_sync_endpoint(req: SyncRequest, request: Request):
+    return sync_stocker_task_auth(
+        token=req.token,
+        password=req.password,
+        money_field="money",
+    )
+
 
 @app.post("/sell")
-def sell_materials(token: str, amount: int, passwd: str, material_name:str, request: Request, material_subtype=""):
-    return sellFunc(token=token, amount=amount, passwd=passwd, materialName=material_name,materialSubType=material_subtype)
+def sell_start_endpoint(req: SellStartRequest):
+    return start_deliverer_task_auth(
+        token=req.token,
+        password=req.password,
+        item_name=req.item_name,
+        item_type=req.item_type,
+        qty_per_cycle=req.qty_per_cycle,
+    )
 
-@app.post("/sellrec")
-def sell_recipe(token: str, amount: int, passwd: str, material_name:str, request: Request, material_subtype=""):
-    return sellRecipeFunc(token=token, amount=amount, passwd=passwd, materialName=material_name,materialSubType=material_subtype)
 
+@app.post("/sell/sync")
+def sell_sync_endpoint(req: SyncRequest):
+    return sync_deliverer_task_auth(
+        token=req.token,
+        password=req.password,
+        money_field="money",
+    )
+
+
+# --- Crafting (Crafters) ---
+@app.post("/craft")
+def craft_start_endpoint(req: CraftStartRequest):
+    return start_crafter_task_auth(
+        token=req.token,
+        password=req.password,
+        product_name=req.product_name,
+    )
+
+
+@app.post("/craft/sync")
+def craft_sync_endpoint(req: SyncRequest):
+    return sync_crafter_task_auth(
+        token=req.token,
+        password=req.password,
+        money_field="money",
+    )
 @app.post("/sellRecipePrices")
 def get_recipe_selling_prices(request: Request):
     pricesSellRecipe=getRecipeSellPrices()
     return pricesSellRecipe
-
-class CraftRequest(BaseModel):
-    token: str
-    password: str
-    product_name: str
-    qty: int = 1
-
-
-@app.post("/craft")
-def craft_endpoint(req: CraftRequest):
-    return craft_item(
-        token=req.token,
-        password=req.password,
-        product_name=req.product_name,
-        qty=req.qty,
-        money_field="money",
-        token_field="token",
-    )
 
 @app.post("/sellPrices")
 def get_sell_prices(request: Request):
